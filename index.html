@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CV–JD Matcher</title>
+<meta name="claude:search" content="Recruiter tool: add a job description and many CVs (PDF, DOCX, TXT), pick the ones to check and get a match score for each candidate. Download an evidence-based candidate report as PDF or Word, or export scores as CSV. Works with Claude, Gemini or OpenAI. Resembles a resume screening and ranking tool.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6fb;--card:#fff;--tx:#161a23;--mut:#667085;--line:#e4e8f0;--ac:#4f46e5;--acx:#fff;--ok:#16915a;--mid:#c27c0e;--bad:#d1432f;--soft:#f1f3f9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1115;--card:#1a1d24;--tx:#e9ebf0;--mut:#9aa3b2;--line:#2a2e38;--ac:#818cf8;--acx:#10122b;--ok:#4cc388;--mid:#e5ad4e;--bad:#f08072;--soft:#232733}}
+:root[data-theme="dark"]{--bg:#0f1115;--card:#1a1d24;--tx:#e9ebf0;--mut:#9aa3b2;--line:#2a2e38;--ac:#818cf8;--acx:#10122b;--ok:#4cc388;--mid:#e5ad4e;--bad:#f08072;--soft:#232733}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:22px 16px 70px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.logo{width:42px;height:42px;border-radius:12px;background:var(--ac);color:var(--acx);display:grid;place-items:center;font-size:21px}
+h1{font-size:21px;margin:0}h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.sub{color:var(--mut);margin:0;font-size:13px}
+.n{width:22px;height:22px;border-radius:50%;background:var(--ac);color:var(--acx);font-size:12px;display:grid;place-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid .card{margin:0}.grid{margin-bottom:16px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+textarea,input[type=text],input[type=password],select{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--soft);color:var(--tx);font:inherit}
+textarea{min-height:170px;resize:vertical}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:9px;padding:7px 13px;cursor:pointer;display:inline-block}
+button:hover,.btn:hover{border-color:var(--ac)}
+button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600;padding:9px 18px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:30px 14px;text-align:center;color:var(--mut);display:block;cursor:pointer;background:var(--soft)}
+.drop.on,.drop:hover{border-color:var(--ac);color:var(--ac)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--soft);border-radius:10px;padding:8px 12px}.stat b{font-size:20px;display:block}.stat span{font-size:12px;color:var(--mut)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:680px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.nm{font-weight:600;cursor:pointer;background:none;border:none;padding:0;text-align:left;color:inherit}
+.fn{font-size:12px;color:var(--mut);word-break:break-all}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft)}
+.ring{--p:0;--c:var(--mut);width:46px;height:46px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;position:relative}
+.ring::before{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--card)}.ring b{position:relative;font-size:13px}
+.ok{color:var(--ok)}.mid{color:var(--mid)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+.warn{background:rgba(209,67,47,.12);color:var(--bad);padding:10px 12px;border-radius:9px;margin-bottom:14px}
+.x{border:none;background:none;color:var(--mut);padding:2px 6px}
+.note{font-size:12px;color:var(--mut);margin:12px 0 0}
+.det td{background:var(--soft);font-size:13px}
+.chip{display:inline-block;margin:4px 6px 0 0;padding:1px 9px;border-radius:99px;font-size:12px;background:var(--card);border:1px solid var(--line)}
+#prog{height:5px;background:var(--line);border-radius:4px;margin-bottom:12px;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+details summary{cursor:pointer;font-weight:600}
+.fld{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}@media(max-width:700px){.fld{grid-template-columns:1fr}}
+label small{display:block;color:var(--mut);font-size:12px;margin-bottom:3px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+</head>
+<body>
+<main>
+<header><div class="logo">📄</div><div><h1>CV–JD Matcher</h1><p class="sub">Add a JD and many CVs, click Match, download an evidence-based report for any candidate.</p></div></header>
+<div id="warn" class="warn" hidden></div>
+
+<details class="card" id="cfg" hidden>
+  <summary>⚙️ AI provider and API key</summary>
+  <div class="fld">
+    <label><small>Provider</small><select id="prov"><option value="gemini">Google Gemini</option><option value="openai">OpenAI (ChatGPT)</option><option value="anthropic">Anthropic Claude</option></select></label>
+    <label><small>Model (editable)</small><input type="text" id="model"></label>
+    <label><small>Your API key</small><input type="password" id="key" placeholder="Paste key" autocomplete="off"></label>
+  </div>
+  <div class="row"><label><input type="checkbox" id="rem"> Remember key on this device</label></div>
+  <p class="note">The key stays in your browser and is sent only to the provider you choose. Use your own key and never share a deployed copy that has a key saved in it. Model names change over time, so update the model field if the provider asks for a newer one.</p>
+</details>
+
+<div class="grid">
+  <section class="card">
+    <h2><span class="n">1</span>Job Description</h2>
+    <textarea id="jd" placeholder="Paste the JD here, or upload a file below…"></textarea>
+    <div class="row"><label class="btn">Upload JD file<input id="jdf" type="file" accept=".pdf,.docx,.txt,.md" hidden></label><span id="jdi" class="fn"></span></div>
+  </section>
+  <section class="card">
+    <h2><span class="n">2</span>Add CVs</h2>
+    <label class="drop" id="drop"><div style="font-size:28px">⬆️</div>Drop CVs here or click to choose<br><span class="fn">PDF, DOCX or TXT · many files at once</span><input id="cvf" type="file" accept=".pdf,.docx,.txt,.md" multiple hidden></label>
+  </section>
+</div>
+
+<section class="card">
+  <h2><span class="n">3</span>Select and match</h2>
+  <div class="stats"><div class="stat"><b id="s1">0</b><span>CVs added</span></div><div class="stat"><b id="s2">0</b><span>Selected</span></div><div class="stat"><b id="s3">0</b><span>Matched</span></div><div class="stat"><b id="s4">–</b><span>Average score</span></div></div>
+  <div id="prog" hidden><i></i></div>
+  <div class="row" style="margin:0 0 8px">
+    <button id="go" class="pri">Match</button><button id="stop" hidden>Stop</button>
+    <button id="sort">Sort by score</button><button id="csv">Export scores (CSV)</button>
+  </div>
+  <div class="tw"><table>
+    <thead><tr><th><input type="checkbox" id="all" title="Select all"></th><th>Candidate</th><th>Status</th><th>Match</th><th>Assessment</th><th>Report</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+  <div id="empty" class="mut" style="padding:16px 4px">No CVs added yet.</div>
+  <p class="note">Score method: the JD’s requirements are extracted and each is rated from the CV text (Strong 100%, Good 75%, Partial 40%, Not evidenced 0%); must-haves count double. “Not evidenced” means the CV does not show it, not that the candidate lacks it. This supports screening; it is not a final hiring decision.</p>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const S={cvs:[],id:1,run:false,ctl:null,sort:false};
+let sample=null,dls=null,mode='api';
+const MODELS={gemini:'gemini-2.5-flash',openai:'gpt-4.1-mini',anthropic:'claude-sonnet-5-5'};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+
+(async()=>{
+  if(window.claude){
+    try{sample=await window.claude.use('sample')}catch(e){}
+    try{dls=await window.claude.use('downloads')}catch(e){}
+  }
+  if(sample){mode='claude'}
+  else{
+    $('#cfg').hidden=false;
+    const p=ls.get('cvm_prov')||'gemini';$('#prov').value=p;$('#model').value=ls.get('cvm_model_'+p)||MODELS[p];
+    const k=ls.get('cvm_key_'+p);if(k){$('#key').value=k;$('#rem').checked=true}else $('#cfg').open=true;
+  }
+  render();
+})();
+$('#prov').onchange=()=>{const p=$('#prov').value;$('#model').value=ls.get('cvm_model_'+p)||MODELS[p];$('#key').value=ls.get('cvm_key_'+p)||'';$('#rem').checked=!!$('#key').value;render()};
+['#key','#model','#rem'].forEach(s=>$(s).addEventListener('input',()=>{
+  const p=$('#prov').value;ls.set('cvm_prov',p);ls.set('cvm_model_'+p,$('#model').value);
+  if($('#rem').checked)ls.set('cvm_key_'+p,$('#key').value);else ls.del('cvm_key_'+p);render();
+}));
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const W={Strong:1,Good:.75,'Partial / verify':.4,'Not evidenced':0};
+const band=s=>s>=80?['Strong','ok']:s>=65?['Good','ok']:s>=50?['Moderate','mid']:['Weak','bad'];
+const rec=s=>s>=80?'Proceed to interview':s>=65?'Initial screening':s>=50?'Screen with caution':'Not recommended';
+
+async function readText(f){
+  const n=f.name.toLowerCase();let t='';
+  if(n.endsWith('.pdf')){
+    const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+    for(let p=1;p<=pdf.numPages;p++){const tc=await(await pdf.getPage(p)).getTextContent();t+=tc.items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('')+'\n'}
+  }else if(n.endsWith('.docx')){t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+  else if(n.endsWith('.txt')||n.endsWith('.md')){t=await f.text()}
+  else throw new Error('Unsupported file type. Use PDF, DOCX or TXT.');
+  return t.replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+}
+$('#jdf').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;$('#jdi').textContent='Reading…';
+  try{$('#jd').value=await readText(f);$('#jdi').textContent=f.name}catch(x){$('#jdi').textContent=x.message}
+  e.target.value='';render();
+};
+$('#jd').oninput=render;
+async function addFiles(list){
+  for(const f of list){
+    const c={id:S.id++,name:f.name,text:'',status:'reading',sel:false};S.cvs.push(c);render();
+    try{
+      c.text=await readText(f);
+      if(c.text.length<200){c.status='error';c.err='No readable text (scanned PDF?). Upload a text-based CV.'}
+      else{c.status='ready';c.sel=true}
+    }catch(x){c.status='error';c.err=x.message||'Could not read file'}
+    render();
+  }
+}
+$('#cvf').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+const drop=$('#drop');
+['dragenter','dragover'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
+$('#all').onchange=e=>{S.cvs.forEach(c=>{if(c.text)c.sel=e.target.checked});render()};
+$('#sort').onclick=()=>{S.sort=!S.sort;render()};
+$('#stop').onclick=()=>S.ctl&&S.ctl.abort();
+$('#go').onclick=runMatch;
+$('#csv').onclick=()=>{
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=[['Candidate','File','Match %','Assessment','Recommendation'],...S.cvs.filter(c=>c.res).sort((a,b)=>b.res.score-a.res.score).map(c=>[c.res.candidate_name,c.name,c.res.score,band(c.res.score)[0],rec(c.res.score)])];
+  saveBlob('cv_match_scores.csv',new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'})).catch(()=>{});
+};
+
+function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function ready(){return mode==='claude'?!!sample:!!$('#key').value.trim()&&!!$('#model').value.trim()}
+
+function render(){
+  const tb=$('#tb');tb.textContent='';
+  const rows=[...S.cvs];if(S.sort)rows.sort((a,b)=>(b.res?b.res.score:-1)-(a.res?a.res.score:-1));
+  $('#empty').hidden=rows.length>0;
+  rows.forEach(c=>{
+    const tr=el('tr');
+    const t0=el('td'),cb=el('input');cb.type='checkbox';cb.checked=c.sel;cb.disabled=!c.text||S.run;cb.onchange=()=>{c.sel=cb.checked;render()};t0.append(cb);
+    const t1=el('td'),nb=el('button',c.res?c.res.candidate_name:c.name.replace(/\.[^.]+$/,''),'nm');
+    if(c.res){nb.title='Show summary';nb.onclick=()=>{c.open=!c.open;render()}}
+    t1.append(nb,el('div',c.name,'fn'));
+    const t2=el('td');
+    const st={reading:['Reading…','mut'],ready:['Ready','mut'],queued:['Queued','mut'],running:['Analysing…','mid'],done:['Done','ok'],error:['Error','bad']}[c.status];
+    t2.append(el('span',st[0],st[1]));if(c.err)t2.append(el('div',c.err,'fn bad'));
+    const t3=el('td'),t4=el('td'),t5=el('td');
+    if(c.res){
+      const b=band(c.res.score),rg=el('div',null,'ring '+b[1]);rg.style.setProperty('--p',c.res.score);rg.style.setProperty('--c','var(--'+b[1]+')');rg.append(el('b',c.res.score+'%'));t3.append(rg);
+      t4.append(el('span',b[0],'pill '+b[1]),el('div',rec(c.res.score),'fn'));
+      [['PDF',buildPdf,'pdf'],['Word',buildDocx,'docx']].forEach(([l,fn,ext])=>{const d=el('button',l);d.style.marginRight='6px';d.onclick=()=>exportReport(c,fn,ext,d);t5.append(d)});
+    }else t3.append(el('span','—','mut'));
+    const x=el('button','✕','x');x.title='Remove';x.disabled=S.run;x.onclick=()=>{S.cvs=S.cvs.filter(k=>k!==c);render()};t5.append(x);
+    tr.append(t0,t1,t2,t3,t4,t5);tb.append(tr);
+    if(c.res&&c.open){
+      const dr=el('tr',null,'det'),dt=el('td');dt.colSpan=6;
+      dt.append(el('div',c.res.executive_summary));
+      const cnt={};c.res.requirements.forEach(q=>cnt[q.assessment]=(cnt[q.assessment]||0)+1);
+      Object.keys(W).forEach(k=>{if(cnt[k])dt.append(el('span',k+': '+cnt[k],'chip'))});
+      if(c.res.gaps.length){dt.append(el('div','Key gaps: '+c.res.gaps.map(g=>g.title||g).join(' · '),'fn'))}
+      dr.append(dt);tb.append(dr);
+    }
+  });
+  const n=S.cvs.filter(c=>c.sel&&c.text).length,m=S.cvs.filter(c=>c.res);
+  $('#s1').textContent=S.cvs.length;$('#s2').textContent=n;$('#s3').textContent=m.length;
+  $('#s4').textContent=m.length?Math.round(m.reduce((a,c)=>a+c.res.score,0)/m.length)+'%':'–';
+  $('#go').textContent=S.run?'Matching…':'Match '+n+' selected CV'+(n===1?'':'s');
+  $('#go').disabled=S.run||!n||$('#jd').value.trim().length<80||!ready();
+  $('#stop').hidden=!S.run;$('#sort').disabled=!m.length;$('#csv').disabled=!m.length;
+  $('#all').checked=S.cvs.some(c=>c.text)&&S.cvs.filter(c=>c.text).every(c=>c.sel);
+}
+
+const errMsg=e=>({not_granted:'Permission to use Claude was declined.',rate_limited:'Usage or rate limit reached. Wait a bit and try again.',bad_key:'API key was rejected. Check the key and model.',invalid_json:'Could not read the analysis. Click Match again.',prompt_too_large:'This CV or JD is too long.',network:'Network error. Check your internet and API key.'}[e.code]||e.message||'Analysis failed. Try again.');
+
+function parseJson(t){
+  try{return JSON.parse(t)}catch(e){}
+  const a=t.indexOf('{'),b=t.lastIndexOf('}');
+  if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1))}catch(e){}}
+  throw {code:'invalid_json'};
+}
+async function ask(p,signal){
+  if(mode==='claude')return sample.json(p,{modelTier:'default',signal});
+  const prov=$('#prov').value,model=$('#model').value.trim(),key=$('#key').value.trim();
+  let url,hd={'Content-Type':'application/json'},body,get;
+  if(prov==='gemini'){
+    url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key);
+    body={contents:[{role:'user',parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}};
+    get=j=>j.candidates[0].content.parts.map(x=>x.text||'').join('');
+  }else if(prov==='openai'){
+    url='https://api.openai.com/v1/chat/completions';hd.Authorization='Bearer '+key;
+    body={model,messages:[{role:'user',content:p}],response_format:{type:'json_object'}};
+    get=j=>j.choices[0].message.content;
+  }else{
+    url='https://api.anthropic.com/v1/messages';hd['x-api-key']=key;hd['anthropic-version']='2023-06-01';hd['anthropic-dangerous-direct-browser-access']='true';
+    body={model,max_tokens:6000,messages:[{role:'user',content:p}]};
+    get=j=>j.content.map(x=>x.text||'').join('');
+  }
+  let res;
+  try{res=await fetch(url,{method:'POST',headers:hd,body:JSON.stringify(body),signal})}
+  catch(e){throw e.name==='AbortError'?{code:'cancelled'}:{code:'network'}}
+  if(!res.ok){
+    let m='';try{const j=await res.json();m=(j.error&&(j.error.message||j.error))||''}catch(e){}
+    throw {code:res.status===429?'rate_limited':(res.status===401||res.status===403)?'bad_key':'http',message:'Provider error '+res.status+(m?': '+String(m).slice(0,160):'')};
+  }
+  try{return parseJson(get(await res.json()))}catch(e){throw e.code?e:{code:'invalid_json'}}
+}
+
+function prompt(c){
+  return `You are a senior recruitment analyst. Evaluate ONE candidate CV against the Job Description (JD).
+
+STRICT RULES
+- Use ONLY facts written in the CV. Never invent employers, dates, numbers, tools, skills or achievements. Quote CV figures exactly as written.
+- 8 to 14 "requirements": the JD's real requirements (must-haves and nice-to-haves), in the JD's own terms. weight is "must" or "nice".
+- evidence: cite the specific CV content (company, role, figure). If the CV has nothing relevant write exactly "No direct evidence in CV." and rate "Not evidenced".
+- assessment must be one of: "Strong" (clearly and specifically evidenced), "Good" (evidenced but less specific or less recent), "Partial / verify" (mentioned, unquantified or unclear ownership), "Not evidenced".
+- Do not state any numeric match score or percentage anywhere in your text. Do not give years of experience unless the CV states them or dates make them derivable.
+- consistency_checks: only real issues visible in the CV (overlapping dates, missing end dates, unexplained gaps, title mismatches). Use an empty array if none.
+- Keep every text field concise and professional.
+
+Reply with ONLY this JSON:
+{"role_title":"title from JD","candidate_name":"from CV","current_designation":"most recent designation in CV or Not stated","location":"from CV or Not stated",
+"executive_summary":"3-5 sentences: relevance, strongest evidence, decisive gaps",
+"requirements":[{"requirement":"","weight":"must|nice","evidence":"","assessment":""}],
+"experience":[{"title":"Company – Role (dates as written)","points":["relevant achievements/responsibilities from CV"]}],
+"gaps":[{"title":"short label","detail":"what to validate and why"}],
+"questions":["6 to 8 screening questions tied to the gaps and claims"],
+"consistency_checks":["..."],
+"final_recommendation":"one short paragraph on whether and how to proceed, without a numeric score"}
+
+=== JD ===
+${$('#jd').value.trim().slice(0,20000)}
+
+=== CV (file: ${c.name}) ===
+${c.text.slice(0,40000)}`;
+}
+function finish(r){
+  const reqs=(Array.isArray(r.requirements)?r.requirements:[]).filter(q=>q&&q.requirement&&q.assessment in W);
+  if(reqs.length<3)throw {code:'invalid_json',message:'Analysis incomplete. Click Match again.'};
+  let a=0,b=0;reqs.forEach(q=>{const w=q.weight==='must'?2:1;a+=w*W[q.assessment];b+=w});
+  const arr=x=>Array.isArray(x)?x:[];
+  return {...r,requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions),consistency_checks:arr(r.consistency_checks)};
+}
+async function matchOne(c){
+  c.status='running';c.err='';render();
+  try{c.res=finish(await ask(prompt(c),S.ctl.signal));c.status='done'}
+  catch(e){
+    c.status=e.code==='cancelled'?'ready':'error';
+    if(e.code!=='cancelled')c.err=errMsg(e);
+    if(['not_granted','rate_limited','bad_key'].includes(e.code))S.ctl.abort();
+  }
+  S.done++;$('#prog i').style.width=Math.round(S.done/S.total*100)+'%';render();
+}
+async function runMatch(){
+  const list=S.cvs.filter(c=>c.sel&&c.text);if(!list.length||!ready())return;
+  S.run=true;S.ctl=new AbortController();S.done=0;S.total=list.length;$('#prog').hidden=false;$('#prog i').style.width='0';
+  list.forEach(c=>{c.status='queued';c.err='';c.res=null});render();
+  let i=0;const w=async()=>{while(i<list.length&&!S.ctl.signal.aborted)await matchOne(list[i++])};
+  await Promise.all([w(),w()]);
+  list.forEach(c=>{if(c.status==='queued')c.status='ready'});
+  S.run=false;$('#prog').hidden=true;render();
+}
+
+/* ---------- saving ---------- */
+async function saveBlob(name,blob){
+  if(dls){await dls.save({filename:name,data:blob});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+const safe=s=>String(s).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
+async function exportReport(c,fn,ext,btn){
+  const old=btn.textContent;btn.disabled=true;btn.textContent='…';
+  try{await saveBlob(safe(c.res.candidate_name)+'_'+safe(c.res.role_title||'Role')+'_CV_Analysis.'+ext,await fn(c))}
+  catch(e){if(!e||e.code!=='declined')alert('Could not create the report: '+((e&&(e.message||e.code))||e))}
+  btn.disabled=false;btn.textContent=old;
+}
+
+/* ---------- PDF report ---------- */
+const cl=s=>String(s==null?'':s).replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/…/g,'...').replace(/[•●▪]/g,'-').replace(/[^\x09\x0A\x20-\x7E\xA0-\xFF]/g,'');
+async function buildPdf(c){
+  const r=c.res,sc=r.score,bd=band(sc),{jsPDF}=window.jspdf,doc=new jsPDF({unit:'pt',format:'a4'});
+  const M=46,PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight(),Wd=PW-2*M,NAVY=[31,56,100],GREY=[100,100,100];
+  const col=sc>=65?[30,123,63]:sc>=50?[183,121,11]:[192,57,43];
+  let y=M;
+  const need=h=>{if(y+h>PH-50){doc.addPage();y=M}};
+  const txt=(t,o={})=>{
+    const s=o.s||10,lh=s*1.38,ind=o.i||0;
+    doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(s);doc.setTextColor(...(o.c||[35,35,35]));
+    doc.splitTextToSize(cl(t),Wd-ind).forEach(l=>{need(lh);doc.text(l,M+ind,y+s);y+=lh});y+=o.a==null?5:o.a;
+  };
+  const head=t=>{need(46);y+=10;txt(t,{b:1,s:14,c:NAVY,a:3});doc.setDrawColor(210,214,224);doc.line(M,y,M+Wd,y);y+=8};
+  const bullet=t=>{const yy=y;txt(t,{i:14,a:3});doc.setFillColor(...NAVY);doc.circle(M+5,yy+6,1.7,'F')};
+  txt('CANDIDATE EVALUATION REPORT',{b:1,s:9,c:GREY,a:2});
+  txt(r.candidate_name,{b:1,s:24,c:NAVY,a:2});
+  txt((r.role_title||'Role')+' | CV-to-JD Assessment',{s:12,c:GREY,a:12});
+  const bw=(Wd-16)/3;
+  [['ESTIMATED CV MATCH',sc+'%'],['ASSESSMENT',bd[0]],['RECOMMENDATION',rec(sc)]].forEach((b,i)=>{
+    const x=M+i*(bw+8);doc.setFillColor(242,244,248);doc.roundedRect(x,y,bw,50,5,5,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.text(b[0],x+10,y+16);
+    doc.setFontSize(b[1].length>14?12:17);doc.setTextColor(...col);doc.text(cl(b[1]),x+10,y+37);
+  });
+  y+=64;
+  txt(`Candidate: ${r.candidate_name}  |  Current/most recent designation stated: ${r.current_designation||'Not stated'}  |  Location: ${r.location||'Not stated'}`,{s:9,a:2});
+  txt(`Assessment basis: candidate CV (${c.name}) and the job description supplied to this tool. Prepared on ${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}.`,{s:9,c:GREY});
+  head('1. Executive Summary');
+  txt(r.executive_summary||'');
+  txt(`Overall estimated CV match: ${sc}%. This is a preliminary screening estimate based on the information visible in the CV, not a validated competency score.`);
+  head('2. Requirement-wise Match Assessment');
+  const FILL={Strong:[198,224,180],Good:[226,239,218],'Partial / verify':[255,242,204],'Not evidenced':[232,232,232]};
+  doc.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',
+    head:[[cl(r.role_title||'Role')+' requirement','Evidence in CV','Assessment']],
+    body:r.requirements.map(q=>[cl(q.requirement)+(q.weight==='must'?' *':''),cl(q.evidence),q.assessment]),
+    styles:{fontSize:8.5,cellPadding:5,lineColor:[210,214,224],lineWidth:.5,textColor:[35,35,35]},
+    headStyles:{fillColor:NAVY,textColor:255},columnStyles:{0:{cellWidth:125,fontStyle:'bold'},2:{cellWidth:78,fontStyle:'bold'}},
+    didParseCell:d=>{if(d.section==='body'&&d.column.index===2)d.cell.styles.fillColor=FILL[d.cell.raw]||[255,255,255]}});
+  y=doc.lastAutoTable.finalY+4;txt('* = must-have requirement.',{s:8,c:GREY});
+  head('3. Relevant Experience and Strengths');
+  r.experience.forEach(e=>{need(40);txt(e.title||'',{b:1,s:11,c:NAVY,a:3});(Array.isArray(e.points)?e.points:[]).forEach(bullet);y+=3});
+  head('4. Key Gaps and Risks to Validate');
+  r.gaps.forEach(g=>{if(typeof g==='string')bullet(g);else{need(30);txt(g.title||'',{b:1,a:1});txt(g.detail||'',{i:12,a:6})}});
+  head('5. Recommended Screening Questions');
+  r.questions.forEach((q,i)=>txt(`${i+1}. ${q}`,{i:4}));
+  head('6. CV Consistency Checks');
+  if(r.consistency_checks.length)r.consistency_checks.forEach(bullet);else txt('No consistency issues were identified from the CV text.');
+  head('7. Final Recommendation');
+  txt('Recommendation: '+rec(sc),{b:1});txt(r.final_recommendation||'');
+  head('8. Source and Assessment Notes');
+  txt(`Primary candidate source: ${c.name}. Role comparison: job description supplied to this tool. Items marked "Not evidenced" mean the CV does not show them; treat as unknown, not proof that the candidate lacks the skill.`,{s:9,c:GREY});
+  txt('Score method: each JD requirement is rated Strong (100%), Good (75%), Partial / verify (40%) or Not evidenced (0%); must-have requirements carry double weight. The score is an indicative estimate and should be updated after screening and verification of the CV claims.',{s:9,c:GREY});
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){doc.setPage(i);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...GREY);doc.text(`CONFIDENTIAL - INTERNAL RECRUITMENT ASSESSMENT   |   Page ${i} of ${n}`,PW/2,PH-26,{align:'center'})}
+  return doc.output('blob');
+}
+
+/* ---------- Word report ---------- */
+async function buildDocx(c){return docx.Packer.toBlob(buildDoc(c))}
+function buildDoc(c){
+  const D=docx,r=c.res,sc=r.score,bd=band(sc),NAVY='1F3864',GREY='595959',DXA=D.WidthType.DXA;
+  const col=sc>=65?'1E7B3F':sc>=50?'B7791F':'C0392B';
+  const run=(t,o={})=>new D.TextRun({text:String(t==null?'':t),font:'Calibri',size:21,...o});
+  const para=(t,o={})=>new D.Paragraph({spacing:{after:100},...o,children:[run(t)]});
+  const h=t=>new D.Paragraph({heading:D.HeadingLevel.HEADING_1,spacing:{before:260,after:120},children:[run(t,{bold:true,size:28,color:NAVY})]});
+  const h2=t=>new D.Paragraph({heading:D.HeadingLevel.HEADING_2,spacing:{before:160,after:80},children:[run(t,{bold:true,size:23,color:NAVY})]});
+  const bl=(t,lab)=>new D.Paragraph({bullet:{level:0},spacing:{after:80},children:lab?[run(lab+': ',{bold:true}),run(t)]:[run(t)]});
+  const cell=(t,w,o={})=>new D.TableCell({width:{size:w,type:DXA},margins:{top:60,bottom:60,left:100,right:100},
+    shading:o.fill?{type:D.ShadingType.CLEAR,color:'auto',fill:o.fill}:undefined,
+    children:(Array.isArray(t)?t:[new D.Paragraph({children:[run(t,{bold:o.bold,color:o.color,size:o.size||20})]})])});
+  const FILL={Strong:'C6E0B4',Good:'E2EFDA','Partial / verify':'FFF2CC','Not evidenced':'EDEDED'};
+  const lbl=(t,v,color)=>[new D.Paragraph({children:[run(t,{size:16,color:GREY,bold:true})]}),new D.Paragraph({children:[run(v,{size:30,bold:true,color})]})];
+  const nm=r.candidate_name,role=r.role_title||'Role';
+  const date=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+  const banner=new D.Table({width:{size:9900,type:DXA},columnWidths:[3300,3300,3300],rows:[new D.TableRow({children:[
+    cell(lbl('ESTIMATED CV MATCH',sc+'%',col),3300,{fill:'F2F2F2'}),cell(lbl('ASSESSMENT',bd[0],col),3300,{fill:'F2F2F2'}),cell(lbl('RECOMMENDATION',rec(sc),col),3300,{fill:'F2F2F2'})]})]});
+  const reqT=new D.Table({width:{size:9900,type:DXA},columnWidths:[2800,5100,2000],rows:[
+    new D.TableRow({tableHeader:true,children:[cell(role+' requirement',2800,{fill:NAVY,bold:true,color:'FFFFFF'}),cell('Evidence in CV',5100,{fill:NAVY,bold:true,color:'FFFFFF'}),cell('Assessment',2000,{fill:NAVY,bold:true,color:'FFFFFF'})]}),
+    ...r.requirements.map(q=>new D.TableRow({children:[cell(q.requirement+(q.weight==='must'?' *':''),2800,{bold:true}),cell(q.evidence||'',5100),cell(q.assessment,2000,{fill:FILL[q.assessment],bold:true})]}))]});
+  const k=[];
+  k.push(new D.Paragraph({spacing:{after:60},children:[run('CANDIDATE EVALUATION REPORT',{bold:true,size:18,color:GREY})]}));
+  k.push(new D.Paragraph({spacing:{after:40},children:[run(nm,{bold:true,size:44,color:NAVY})]}));
+  k.push(new D.Paragraph({spacing:{after:160},children:[run(role+' | CV-to-JD Assessment',{size:24,color:GREY})]}));
+  k.push(banner,para(''));
+  k.push(para(`Candidate: ${nm}  |  Current/most recent designation stated: ${r.current_designation||'Not stated'}  |  Location: ${r.location||'Not stated'}`));
+  k.push(para(`Assessment basis: candidate CV (${c.name}) and the job description supplied to this tool. Prepared on ${date}.`));
+  k.push(h('1. Executive Summary'),para(r.executive_summary||''));
+  k.push(para(`Overall estimated CV match: ${sc}%. This is a preliminary screening estimate based on the information visible in the CV, not a validated competency score.`));
+  k.push(h('2. Requirement-wise Match Assessment'),reqT,para('* = must-have requirement.',{spacing:{before:80,after:60}}));
+  k.push(h('3. Relevant Experience and Strengths'));
+  r.experience.forEach(e=>{k.push(h2(e.title||''));(Array.isArray(e.points)?e.points:[]).forEach(p=>k.push(bl(p)))});
+  k.push(h('4. Key Gaps and Risks to Validate'));
+  r.gaps.forEach(g=>k.push(typeof g==='string'?bl(g):bl(g.detail||'',g.title||'')));
+  k.push(h('5. Recommended Screening Questions'));
+  r.questions.forEach((q,i)=>k.push(para(`${i+1}. ${q}`)));
+  k.push(h('6. CV Consistency Checks'));
+  if(r.consistency_checks.length)r.consistency_checks.forEach(x=>k.push(bl(x)));else k.push(para('No consistency issues were identified from the CV text.'));
+  k.push(h('7. Final Recommendation'),new D.Paragraph({spacing:{after:100},children:[run('Recommendation: '+rec(sc),{bold:true})]}),para(r.final_recommendation||''));
+  k.push(h('8. Source and Assessment Notes'));
+  k.push(para(`Primary candidate source: ${c.name}. Role comparison: job description supplied to this tool. Items marked “Not evidenced” mean the CV does not show them; treat as unknown, not proof that the candidate lacks the skill.`));
+  k.push(para('Score method: each JD requirement is rated Strong (100%), Good (75%), Partial / verify (40%) or Not evidenced (0%); must-have requirements carry double weight. The score is an indicative estimate and should be updated after screening and verification of the CV claims.'));
+  return new D.Document({sections:[{
+    properties:{page:{size:{width:11906,height:16838},margin:{top:1000,bottom:1000,left:1000,right:1000}}},
+    footers:{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[run('CONFIDENTIAL – INTERNAL RECRUITMENT ASSESSMENT',{size:16,color:GREY,bold:true})]})]})},
+    children:k}]});
+}
+render();
+</script>
+</body>
+</html>
