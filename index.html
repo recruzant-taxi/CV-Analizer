@@ -145,8 +145,8 @@ async function hashText(raw){
   if(window.crypto&&crypto.subtle){const digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
   let h=2166136261;for(const ch of raw){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return 'fallback-'+(h>>>0).toString(16)+'-'+raw.length;
 }
-async function analysisCacheKey(c){return hashText('accuracy-v2\n'+$('#jd').value.trim()+'\n---CV---\n'+c.text)}
-async function jdRubricKey(){return hashText('accuracy-v2\n'+$('#jd').value.trim())}
+async function analysisCacheKey(c){return hashText('accuracy-v3\n'+$('#jd').value.trim()+'\n---CV---\n'+c.text)}
+async function jdRubricKey(){return hashText('accuracy-v3\n'+$('#jd').value.trim())}
 
 
 (async()=>{
@@ -241,6 +241,7 @@ function render(){
       dt.append(el('div',c.res.executive_summary));
       const cnt={};c.res.requirements.forEach(q=>cnt[q.assessment]=(cnt[q.assessment]||0)+1);
       Object.keys(W).forEach(k=>{if(cnt[k])dt.append(el('span',k+': '+cnt[k],'chip'))});
+      if(c.res.industry_experience){const ix=c.res.industry_experience;dt.append(el('div',`JD industry: ${(c.res.jd_industry||{}).industry||'Not established'} · Direct relevant experience: ${ix.direct_relevant_years||'Not established'} · Adjacent experience: ${ix.adjacent_relevant_years||'Not established'} · Total sales experience: ${ix.total_sales_months!=null?ix.total_sales_months+' months':'Not established'}`,'fn'));ix.employers.forEach(e=>dt.append(el('div',`${e.company||'Employer'} — ${e.industry||'Industry unclear'} | ${e.relevance||'Unclear'} | ${e.duration_months!=null?e.duration_months+' months':'Duration unclear'} | ${e.experience_evidence||''}`,'fn')))}
       if(c.res.gaps.length){dt.append(el('div','Key gaps: '+c.res.gaps.map(g=>g.title||g).join(' · '),'fn'))}
       dr.append(dt);tb.append(dr);
     }
@@ -277,17 +278,23 @@ async function ask(p,signal){
 }
 
 function jdPrompt(){
-  return `Extract a recruitment evaluation rubric from this JD ONLY, without seeing any CV. Identify explicit mandatory and preferred requirements, merge duplicates, preserve the JD's intent and do not invent criteria. Include relevant industry, experience, responsibilities, skills, tools, decision-maker exposure, location and language only when stated. Return 8-14 criteria only if supported; fewer is better than invented criteria. Mark weight must only when the JD clearly requires it; otherwise nice. Return ONLY JSON: {"role_title":"...","requirements":[{"requirement":"...","weight":"must|nice","rationale":"..."}]}\n\nJD:\n${$('#jd').value.trim().slice(0,20000)}`;
+  return `Extract a recruitment evaluation rubric from this JD ONLY, without seeing any CV. Identify explicit mandatory and preferred requirements, merge duplicates, preserve the JD's intent and do not invent criteria. Include relevant industry, experience, responsibilities, skills, tools, decision-maker exposure, location and language only when stated. Return 8-14 criteria only if supported; fewer is better than invented criteria. Mark weight must only when the JD clearly requires it; otherwise nice. Return ONLY JSON: {"role_title":"...","target_industry":"...","target_industry_confidence":"High|Medium|Low","company_business_model":"...","industry_relevance_definition":"...","requirements":[{"requirement":"...","weight":"must|nice","rationale":"..."}]}\n\nJD:\n${$('#jd').value.trim().slice(0,20000)}`;
 }
 function prompt(c,rubric){
-  return `You are a rigorous recruitment analyst. Evaluate ONE candidate CV against the JD and this PRE-LOCKED JD rubric. Do not change, add, remove, rename or reorder rubric criteria.\n\nSTRICT RULES\n- Use only facts explicitly present in the CV. Never invent employers, dates, numbers, tools, clients, responsibilities or achievements.\n- Evidence must identify the employer/role/date where possible. If absent, write exactly "No direct evidence in CV."\n- Strong = direct, specific evidence of performing the requirement. Good = relevant evidence but incomplete, less recent or less detailed. Partial / verify = adjacent, unclear ownership or an unquantified claim. Not evidenced = no supporting CV evidence.\n- Judge industry fit from actual products/services sold and responsibilities, not company name alone. Distinguish new-client acquisition from account management, renewals, customer support and account farming.\n- Calculate experience from non-overlapping employment dates where possible. Never double-count overlapping roles. If dates are incomplete, flag verification rather than guessing. Distinguish total sales experience from relevant agency/IT/SaaS experience.\n- Do not assume hands-on use of a tool from a skill list alone; do not assume COO or US-market exposure from generic CXO/international claims.\n- Missing CV evidence means "not evidenced", not proof the candidate lacks the skill. Highlight important verification points.\n- Ask 6-8 targeted screening questions. Do not include a numeric score in text.\n\nLOCKED JD RUBRIC (use exact names, weights and order):\n${JSON.stringify(rubric)}\n\nReturn ONLY JSON: {"role_title":"...","candidate_name":"...","current_designation":"...","location":"...","executive_summary":"3-5 evidence-based sentences","requirements":[{"requirement":"exact rubric name","weight":"must|nice","evidence":"...","assessment":"Strong|Good|Partial / verify|Not evidenced"}],"experience":[{"title":"Company – Role (dates as written)","points":["..."],"relevant_experience":"..."}],"gaps":[{"title":"...","detail":"..."}],"questions":["..."],"consistency_checks":["..."],"final_recommendation":"..."}\n\nJD:\n${$('#jd').value.trim().slice(0,20000)}\n\nCV FILE: ${c.name}\nCV TEXT:\n${c.text.slice(0,40000)}`;
+  return `You are a rigorous recruitment analyst. Evaluate ONE candidate CV against the JD and this PRE-LOCKED JD rubric. Industry fit and relevant-industry tenure are mandatory parts of this evaluation. Do not change, add, remove, rename or reorder rubric criteria.\n\nSTRICT RULES\n- Use only facts explicitly present in the CV. Never invent employers, dates, numbers, tools, clients, responsibilities or achievements.\n- Evidence must identify the employer/role/date where possible. If absent, write exactly "No direct evidence in CV."\n- Strong = direct, specific evidence of performing the requirement. Good = relevant evidence but incomplete, less recent or less detailed. Partial / verify = adjacent, unclear ownership or an unquantified claim. Not evidenced = no supporting CV evidence.\n- First identify the JD employer's target industry and business model from the JD. Do not infer the employer's industry from the job title. If unclear, return industry as Not clear from JD and flag it.
+- For EVERY employer in the CV, identify its industry only when supported by CV evidence about products/services; otherwise label Industry not evidenced. Never infer industry from employer name alone.
+- Estimate candidate's relevant-industry experience by summing only non-overlapping, date-supported periods at employers whose evidenced industry is relevant to the JD. Show employer, role, dates, employer industry, relevance (Direct/Adjacent/Not relevant/Unclear), duration in months and evidence. Do not count generic B2B sales as direct industry experience.
+- Distinguish direct industry experience from adjacent transferable experience and general sales experience. Show all three separately; do not merge them.
+- Judge industry fit from actual products/services sold and responsibilities, not company name alone. Distinguish new-client acquisition from account management, renewals, customer support and account farming.\n- Calculate experience from non-overlapping employment dates where possible. Never double-count overlapping roles. If dates are incomplete, flag verification rather than guessing. Distinguish total sales experience from relevant agency/IT/SaaS experience.\n- Do not assume hands-on use of a tool from a skill list alone; do not assume COO or US-market exposure from generic CXO/international claims.\n- Missing CV evidence means "not evidenced", not proof the candidate lacks the skill. Highlight important verification points.\n- Ask 6-8 targeted screening questions. Do not include a numeric score in text.\n\nLOCKED JD RUBRIC (use exact names, weights and order):\n${JSON.stringify(rubric)}\n\nReturn ONLY JSON: {"role_title":"...","candidate_name":"...","current_designation":"...","location":"...","executive_summary":"3-5 evidence-based sentences","jd_industry":{"industry":"...","business_model":"...","confidence":"High|Medium|Low","evidence":"..."},"industry_experience":{"direct_relevant_months":0,"direct_relevant_years":"...","adjacent_relevant_months":0,"adjacent_relevant_years":"...","total_sales_months":0,"calculation_notes":"...","employers":[{"company":"...","role":"...","dates":"...","industry":"...","industry_evidence":"...","relevance":"Direct|Adjacent|Not relevant|Unclear","duration_months":0,"experience_evidence":"..."}]},"requirements":[{"requirement":"exact rubric name","weight":"must|nice","evidence":"...","assessment":"Strong|Good|Partial / verify|Not evidenced"}],"experience":[{"title":"Company – Role (dates as written)","points":["..."],"relevant_experience":"..."}],"gaps":[{"title":"...","detail":"..."}],"questions":["..."],"consistency_checks":["..."],"final_recommendation":"..."}\n\nJD:\n${$('#jd').value.trim().slice(0,20000)}\n\nCV FILE: ${c.name}\nCV TEXT:\n${c.text.slice(0,40000)}`;
 }
 function finish(r){
   const reqs=(Array.isArray(r.requirements)?r.requirements:[]).filter(q=>q&&q.requirement&&q.assessment in W);
   if(reqs.length<3)throw {code:'invalid_json',message:'Analysis incomplete. Click Match again.'};
   let a=0,b=0;reqs.forEach(q=>{const w=q.weight==='must'?2:1;a+=w*W[q.assessment];b+=w});
   const arr=x=>Array.isArray(x)?x:[];
-  return {...r,requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions).map(q=>typeof q==='string'?q:(q&&typeof q==='object'?(q.question||q.text||q.title||JSON.stringify(q)):String(q))),consistency_checks:arr(r.consistency_checks).map(x=>typeof x==='string'?x:(x&&typeof x==='object'?(x.detail||x.text||JSON.stringify(x)):String(x)))};
+  const ix=r.industry_experience&&typeof r.industry_experience==='object'?r.industry_experience:{};
+  ix.employers=arr(ix.employers);
+  return {...r,industry_experience:ix,jd_industry:r.jd_industry&&typeof r.jd_industry==='object'?r.jd_industry:{},requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions).map(q=>typeof q==='string'?q:(q&&typeof q==='object'?(q.question||q.text||q.title||JSON.stringify(q)):String(q))),consistency_checks:arr(r.consistency_checks).map(x=>typeof x==='string'?x:(x&&typeof x==='object'?(x.detail||x.text||JSON.stringify(x)):String(x)))};
 }
 async function matchOne(c){
   c.status='running';c.err='';render();
@@ -373,7 +380,13 @@ async function buildPdf(c){
   head('1. Executive Summary');
   txt(r.executive_summary||'');
   txt(`Overall estimated CV match: ${sc}%. This is a preliminary screening estimate based on the information visible in the CV, not a validated competency score.`);
-  head('2. Requirement-wise Match Assessment');
+  head('2. JD Industry and Relevant Industry Experience');
+  const ji=r.jd_industry||{},ix=r.industry_experience||{};
+  txt(`JD industry: ${ji.industry||'Not established'} | Business model: ${ji.business_model||'Not established'} | Confidence: ${ji.confidence||'Not stated'}`);
+  txt(`Direct relevant industry experience: ${ix.direct_relevant_years||'Not established'} (${ix.direct_relevant_months??'N/A'} months) | Adjacent experience: ${ix.adjacent_relevant_years||'Not established'} (${ix.adjacent_relevant_months??'N/A'} months) | Total sales experience: ${ix.total_sales_months??'N/A'} months`);
+  txt(ji.evidence||ix.calculation_notes||'Industry evidence not provided.');
+  if(ix.employers&&ix.employers.length){doc.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',head:[['Employer / Role','Industry and evidence','Relevance','Duration']],body:ix.employers.map(e=>[cl((e.company||'')+' / '+(e.role||'')),cl((e.industry||'Unclear')+' — '+(e.industry_evidence||'')),cl(e.relevance||'Unclear'),cl(e.duration_months!=null?e.duration_months+' months':'Unclear')]),styles:{fontSize:8,cellPadding:4},headStyles:{fillColor:NAVY,textColor:255}});y=doc.lastAutoTable.finalY+8;}
+  head('3. Requirement-wise Match Assessment');
   const FILL={Strong:[198,224,180],Good:[226,239,218],'Partial / verify':[255,242,204],'Not evidenced':[232,232,232]};
   doc.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',
     head:[[cl(r.role_title||'Role')+' requirement','Evidence in CV','Assessment']],
@@ -382,11 +395,11 @@ async function buildPdf(c){
     headStyles:{fillColor:NAVY,textColor:255},columnStyles:{0:{cellWidth:125,fontStyle:'bold'},2:{cellWidth:78,fontStyle:'bold'}},
     didParseCell:d=>{if(d.section==='body'&&d.column.index===2)d.cell.styles.fillColor=FILL[d.cell.raw]||[255,255,255]}});
   y=doc.lastAutoTable.finalY+4;txt('* = must-have requirement.',{s:8,c:GREY});
-  head('3. Relevant Experience and Strengths');
+  head('4. Relevant Experience and Strengths');
   r.experience.forEach(e=>{need(40);txt(e.title||'',{b:1,s:11,c:NAVY,a:3});(Array.isArray(e.points)?e.points:[]).forEach(bullet);y+=3});
-  head('4. Key Gaps and Risks to Validate');
+  head('5. Key Gaps and Risks to Validate');
   r.gaps.forEach(g=>{if(typeof g==='string')bullet(g);else{need(30);txt(g.title||'',{b:1,a:1});txt(g.detail||'',{i:12,a:6})}});
-  head('5. Recommended Screening Questions');
+  head('6. Recommended Screening Questions');
   r.questions.forEach((q,i)=>txt(`${i+1}. ${q}`,{i:4}));
   head('6. CV Consistency Checks');
   if(r.consistency_checks.length)r.consistency_checks.forEach(bullet);else txt('No consistency issues were identified from the CV text.');
