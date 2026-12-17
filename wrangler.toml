@@ -1,0 +1,19 @@
+name = "cv-jd-matcher"
+main = "src/index.js"
+compatibility_date = "2026-12-17"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
+# Set APP_ORIGIN to the exact deployed origin, e.g. https://cv.example.com
+APP_ORIGIN = "http://localhost:8787"
+
+[observability]
+enabled = true
+
+[secrets]
+required = ["GEMINI_API_KEY"]

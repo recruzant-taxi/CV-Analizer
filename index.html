@@ -64,16 +64,7 @@ label small{display:block;color:var(--mut);font-size:12px;margin-bottom:3px}
 <header><div class="logo">📄</div><div><h1>CV–JD Matcher</h1><p class="sub">Add a JD and many CVs, click Match, download an evidence-based report for any candidate.</p></div></header>
 <div id="warn" class="warn" hidden></div>
 
-<details class="card" id="cfg" hidden>
-  <summary>⚙️ AI provider and API key</summary>
-  <div class="fld">
-    <label><small>Provider</small><select id="prov"><option value="gemini">Google Gemini</option><option value="openai">OpenAI (ChatGPT)</option><option value="anthropic">Anthropic Claude</option></select></label>
-    <label><small>Model (editable)</small><input type="text" id="model"></label>
-    <label><small>Your API key</small><input type="password" id="key" placeholder="Paste key" autocomplete="off"></label>
-  </div>
-  <div class="row"><label><input type="checkbox" id="rem"> Remember key on this device</label></div>
-  <p class="note">The key stays in your browser and is sent only to the provider you choose. Use your own key and never share a deployed copy that has a key saved in it. Model names change over time, so update the model field if the provider asks for a newer one.</p>
-</details>
+<div class="note" id="serviceStatus" role="status">AI service connection is being checked…</div>
 
 <div class="grid">
   <section class="card">
@@ -107,28 +98,21 @@ label small{display:block;color:var(--mut);font-size:12px;margin-bottom:3px}
 <script>
 const $=s=>document.querySelector(s);
 const S={cvs:[],id:1,run:false,ctl:null,sort:false};
-let sample=null,dls=null,mode='api';
-const MODELS={gemini:'gemini-2.5-flash',openai:'gpt-4.1-mini',anthropic:'claude-sonnet-5-5'};
-const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let sample=null,dls=null,mode='api',apiAvailable=false;
 
 (async()=>{
   if(window.claude){
     try{sample=await window.claude.use('sample')}catch(e){}
     try{dls=await window.claude.use('downloads')}catch(e){}
   }
-  if(sample){mode='claude'}
+  if(sample){mode='claude';apiAvailable=true;$('#serviceStatus').textContent='AI analysis is available.'}
   else{
-    $('#cfg').hidden=false;
-    const p=ls.get('cvm_prov')||'gemini';$('#prov').value=p;$('#model').value=ls.get('cvm_model_'+p)||MODELS[p];
-    const k=ls.get('cvm_key_'+p);if(k){$('#key').value=k;$('#rem').checked=true}else $('#cfg').open=true;
+    try{const r=await fetch('/api/health',{headers:{Accept:'application/json'}});const j=await r.json();apiAvailable=!!(r.ok&&j.configured);
+      $('#serviceStatus').textContent=apiAvailable?'Secure Gemini service connected. API credentials are managed by the administrator.':'AI service is not configured. Please contact the administrator.';
+    }catch(e){apiAvailable=false;$('#serviceStatus').textContent='Cannot reach the AI service. Please try again later.'}
   }
   render();
 })();
-$('#prov').onchange=()=>{const p=$('#prov').value;$('#model').value=ls.get('cvm_model_'+p)||MODELS[p];$('#key').value=ls.get('cvm_key_'+p)||'';$('#rem').checked=!!$('#key').value;render()};
-['#key','#model','#rem'].forEach(s=>$(s).addEventListener('input',()=>{
-  const p=$('#prov').value;ls.set('cvm_prov',p);ls.set('cvm_model_'+p,$('#model').value);
-  if($('#rem').checked)ls.set('cvm_key_'+p,$('#key').value);else ls.del('cvm_key_'+p);render();
-}));
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 const W={Strong:1,Good:.75,'Partial / verify':.4,'Not evidenced':0};
@@ -178,7 +162,7 @@ $('#csv').onclick=()=>{
 };
 
 function el(t,txt,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
-function ready(){return mode==='claude'?!!sample:!!$('#key').value.trim()&&!!$('#model').value.trim()}
+function ready(){return mode==='claude'?!!sample:apiAvailable}
 
 function render(){
   const tb=$('#tb');tb.textContent='';
@@ -219,7 +203,7 @@ function render(){
   $('#all').checked=S.cvs.some(c=>c.text)&&S.cvs.filter(c=>c.text).every(c=>c.sel);
 }
 
-const errMsg=e=>({not_granted:'Permission to use Claude was declined.',rate_limited:'Usage or rate limit reached. Wait a bit and try again.',bad_key:'API key was rejected. Check the key and model.',invalid_json:'Could not read the analysis. Click Match again.',prompt_too_large:'This CV or JD is too long.',network:'Network error. Check your internet and API key.'}[e.code]||e.message||'Analysis failed. Try again.');
+const errMsg=e=>({not_granted:'Permission to use Claude was declined.',rate_limited:'Usage or rate limit reached. Wait a bit and try again.',bad_key:'The administrator-managed Gemini API key was rejected. Contact the administrator.',invalid_json:'Could not read the analysis. Click Match again.',prompt_too_large:'This CV or JD is too long.',network:'Network error. Check your internet connection and try again.'}[e.code]||e.message||'Analysis failed. Try again.');
 
 function parseJson(t){
   try{return JSON.parse(t)}catch(e){}
@@ -229,29 +213,16 @@ function parseJson(t){
 }
 async function ask(p,signal){
   if(mode==='claude')return sample.json(p,{modelTier:'default',signal});
-  const prov=$('#prov').value,model=$('#model').value.trim(),key=$('#key').value.trim();
-  let url,hd={'Content-Type':'application/json'},body,get;
-  if(prov==='gemini'){
-    url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent?key='+encodeURIComponent(key);
-    body={contents:[{role:'user',parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}};
-    get=j=>j.candidates[0].content.parts.map(x=>x.text||'').join('');
-  }else if(prov==='openai'){
-    url='https://api.openai.com/v1/chat/completions';hd.Authorization='Bearer '+key;
-    body={model,messages:[{role:'user',content:p}],response_format:{type:'json_object'}};
-    get=j=>j.choices[0].message.content;
-  }else{
-    url='https://api.anthropic.com/v1/messages';hd['x-api-key']=key;hd['anthropic-version']='2023-06-01';hd['anthropic-dangerous-direct-browser-access']='true';
-    body={model,max_tokens:6000,messages:[{role:'user',content:p}]};
-    get=j=>j.content.map(x=>x.text||'').join('');
-  }
   let res;
-  try{res=await fetch(url,{method:'POST',headers:hd,body:JSON.stringify(body),signal})}
+  try{res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({prompt:p}),signal})}
   catch(e){throw e.name==='AbortError'?{code:'cancelled'}:{code:'network'}}
+  let data={};try{data=await res.json()}catch(e){}
   if(!res.ok){
-    let m='';try{const j=await res.json();m=(j.error&&(j.error.message||j.error))||''}catch(e){}
-    throw {code:res.status===429?'rate_limited':(res.status===401||res.status===403)?'bad_key':'http',message:'Provider error '+res.status+(m?': '+String(m).slice(0,160):'')};
+    const code=data.code|| (res.status===429?'rate_limited':res.status===413?'prompt_too_large':'http');
+    throw {code,message:data.error||'Analysis service error ('+res.status+').'};
   }
-  try{return parseJson(get(await res.json()))}catch(e){throw e.code?e:{code:'invalid_json'}}
+  if(!data.result||typeof data.result!=='object')throw {code:'invalid_json'};
+  return data.result;
 }
 
 function prompt(c){

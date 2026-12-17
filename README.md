@@ -1,38 +1,100 @@
-# CV–JD Matcher
+# CV–JD Matcher — Cloudflare Workers + Gemini
 
-Ek JD aur bahut saare CVs upload karo, select karo, Match dabao: har CV ka score aata hai aur kisi bhi candidate ki PDF ya Word report download ho jaati hai.
+The CV–JD Matcher runs as a Cloudflare Worker with static assets. All Gemini requests are proxied through the Worker. The Gemini API key is stored only as a Cloudflare Worker Secret; it is never entered, stored, or exposed in the browser.
 
-Ye ek hi file (`index.html`) hai. Kisi server ya installation ki zaroorat nahi.
+## Preserved features
 
-## GitHub par deploy (bina code ke, 5 minute)
+- Paste a job description or upload PDF, DOCX, TXT, or Markdown.
+- Upload multiple CVs (PDF, DOCX, TXT, Markdown), select candidates, and run matching.
+- Evidence-based requirement assessment, weighted score, summary, gaps, screening questions, and consistency checks.
+- Sort results, export CSV, and download candidate reports as PDF or Word.
+- Stop an active matching run.
 
-1. https://github.com par login karo, upar **+** > **New repository** dabao.
-2. Naam do (jaise `cv-jd-matcher`), **Public** rakho, **Create repository** dabao.
-3. Repo me **uploading an existing file** link dabao, is folder ki `index.html` (aur chaho to `README.md`) drag-drop karo, **Commit changes** dabao.
-4. **Settings > Pages** me jao. **Source** me *Deploy from a branch* chuno, branch `main` aur folder `/ (root)`, **Save** dabao.
-5. 1-2 minute baad page par link dikhega: `https://<aapka-username>.github.io/cv-jd-matcher/`
+Scanned/image-only PDFs still require OCR before their text can be analyzed, as in the original version.
 
-## AI key kaise lagayein
+## Deploy to Cloudflare Workers
 
-Page par **AI provider and API key** section khulega. Provider chuno, apni key paste karo.
+Prerequisites: a Cloudflare account, Node.js, and npm.
 
-| Provider | Key kahan se milegi |
-|---|---|
-| Google Gemini | https://aistudio.google.com/apikey (free tier mil sakta hai) |
-| OpenAI (ChatGPT) | https://platform.openai.com/api-keys |
-| Anthropic Claude | https://console.anthropic.com |
+1. Unzip this project and open a terminal in the project directory.
+2. Install Wrangler (or use it through `npx`):
 
-- Model naam editable hai. Provider naya model de to wahi likh do.
-- Key sirf aapke browser me rehti hai aur seedhe provider ko jaati hai. "Remember key" tick karoge to isi device par save hogi.
+   ```bash
+   npm install --save-dev wrangler
+   ```
 
-## Zaroori suraksha baatein
+3. Log in:
 
-- Apni key kabhi `index.html` me likh kar GitHub par upload mat karo.
-- Public link dusron ko do to woh apni key lagayenge. Agar team ke liye bina key ke chalana hai, to key ko ek chhote proxy (jaise Cloudflare Worker) ke peeche rakho. Uske liye alag se banwa sakte ho.
-- CV me personal data hota hai. Jis provider ko bhej rahe ho, uski privacy policy dekh lo.
+   ```bash
+   npx wrangler login
+   ```
 
-## Limits
+4. Set the Gemini key as an encrypted Worker Secret. Do not put it in `wrangler.toml`, `index.html`, GitHub, or a frontend setting:
 
-- Scanned (image wali) PDF ka text nahi padha jaata. Text-based CV chahiye.
-- Score screening me madad ke liye hai. "Not evidenced" ka matlab CV me nahi dikha, ye nahi ki candidate me skill nahi hai.
-- PDF report me sirf Latin akshar aate hain (Hindi/Devanagari naam PDF me nahi dikhenge). Word report me dikhte hain.
+   ```bash
+   npx wrangler secret put GEMINI_API_KEY
+   ```
+
+   Paste the key when prompted. Wrangler sends it to Cloudflare as a secret.
+
+5. Edit `wrangler.toml` and change `APP_ORIGIN` to the exact public origin where the app will run (for example `https://cv-analyzer.yourdomain.com`). For local development, `http://localhost:8787` is configured.
+6. Deploy:
+
+   ```bash
+   npx wrangler deploy
+   ```
+
+7. Open the Worker URL printed by Wrangler. The app and `/api/analyze` are served from the same origin.
+
+## Local development
+
+Create a `.dev.vars` file in the project root (this file is ignored by Git):
+
+```dotenv
+GEMINI_API_KEY="paste-your-key-here"
+```
+
+Then run:
+
+```bash
+npx wrangler dev
+```
+
+Never commit `.dev.vars` or share it.
+
+## Configuration
+
+| Name | Type | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | Worker Secret | Central admin-managed Gemini API key (required) |
+| `GEMINI_MODEL` | Plain Worker variable | Gemini model; defaults to `gemini-2.5-flash` |
+| `APP_ORIGIN` | Plain Worker variable | Exact allowed browser origin; configure before production deployment |
+
+To change the Gemini model, update `GEMINI_MODEL` in `wrangler.toml` and redeploy. The API key itself does not need to change.
+
+## Security notes and production checklist
+
+- The browser calls only `/api/analyze`; it never receives the Gemini API key.
+- The Worker validates method, origin, request shape, prompt length, and Gemini configuration.
+- A best-effort per-isolate limit of 20 requests per IP per minute is included. This is not a globally consistent rate limiter; for a public production app, add a Cloudflare Rate Limiting rule at the zone/account level and consider Cloudflare Turnstile or authenticated access to prevent third-party usage of your central paid key.
+- The app sends extracted CV and JD text to Google Gemini for analysis. Inform users and obtain appropriate consent before uploading candidate personal data.
+- Do not expose the Worker API endpoint through a different frontend origin unless `APP_ORIGIN` is set to that exact origin.
+- The `/api/health` response reports only whether a key is configured; it never returns the key.
+
+## Smoke tests
+
+After deployment:
+
+```bash
+curl -i https://YOUR-WORKER.workers.dev/api/health
+```
+
+Expected: HTTP 200 and `{"configured":true}`.
+
+The frontend should show **Secure Gemini service connected**. Test one JD and one text-based CV, then verify the match score, expanded analysis, PDF report, Word report, and CSV export. Also verify that no Gemini key field appears in the page and that browser DevTools network responses contain no API key.
+
+## Original limitations retained
+
+- Scanned/image-only PDFs are not OCR processed.
+- PDF report text remains Latin-character limited; Word reports support Unicode.
+- Match scores support screening and must not be treated as an automated final hiring decision.
