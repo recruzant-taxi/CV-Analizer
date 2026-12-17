@@ -1,6 +1,6 @@
 const MAX_PROMPT_CHARS = 62000;
 const MAX_BODY_BYTES = 256 * 1024;
-const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
+const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
