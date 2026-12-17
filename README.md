@@ -98,3 +98,7 @@ The frontend should show **Secure Gemini service connected**. Test one JD and on
 - Scanned/image-only PDFs are not OCR processed.
 - PDF report text remains Latin-character limited; Word reports support Unicode.
 - Match scores support screening and must not be treated as an automated final hiring decision.
+
+
+## Local browser persistence
+The app saves the job description, candidate CV text, selections, and analysis reports in IndexedDB in the current browser. Data remains after refresh/restart until manually removed, but is not synced across devices and can be lost if browser site data is cleared. The first successful analysis for a JD stores a fixed requirement rubric; subsequent candidates for that exact JD use the same criteria. Exact CV+JD pairs reuse a cached analysis result to keep repeat scores stable.

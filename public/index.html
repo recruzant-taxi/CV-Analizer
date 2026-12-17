@@ -70,7 +70,7 @@ label small{display:block;color:var(--mut);font-size:12px;margin-bottom:3px}
   <section class="card">
     <h2><span class="n">1</span>Job Description</h2>
     <textarea id="jd" placeholder="Paste the JD here, or upload a file below…"></textarea>
-    <div class="row"><label class="btn">Upload JD file<input id="jdf" type="file" accept=".pdf,.docx,.txt,.md" hidden></label><span id="jdi" class="fn"></span></div>
+    <div class="row"><label class="btn">Upload JD file<input id="jdf" type="file" accept=".pdf,.docx,.txt,.md" hidden></label><button id="clearJd" type="button">Clear JD</button><span id="jdi" class="fn"></span></div><p class="note" id="storageStatus">Your JD and candidate list are saved in this browser automatically.</p>
   </section>
   <section class="card">
     <h2><span class="n">2</span>Add CVs</h2>
@@ -100,7 +100,57 @@ const $=s=>document.querySelector(s);
 const S={cvs:[],id:1,run:false,ctl:null,sort:false};
 let sample=null,dls=null,mode='api',apiAvailable=false;
 
+// Local persistence: JD, candidate CV text, selections and analysis results stay
+// in this browser until the user removes them or clears browser site data.
+const DB_NAME='cv-jd-matcher-local', DB_VERSION=1;
+let dbPromise=null, persistTimer=null;
+function openLocalDb(){
+  if(dbPromise)return dbPromise;
+  dbPromise=new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){reject(new Error('IndexedDB is not supported in this browser.'));return;}
+    const req=indexedDB.open(DB_NAME,DB_VERSION);
+    req.onupgradeneeded=()=>{
+      const db=req.result;
+      if(!db.objectStoreNames.contains('workspace'))db.createObjectStore('workspace',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('analysisCache'))db.createObjectStore('analysisCache',{keyPath:'key'});
+      if(!db.objectStoreNames.contains('jdRubrics'))db.createObjectStore('jdRubrics',{keyPath:'key'});
+    };
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error('Could not open local database.'));
+  });
+  return dbPromise;
+}
+async function dbGet(store,key){const db=await openLocalDb();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly');const q=tx.objectStore(store).get(key);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}
+async function dbPut(store,value){const db=await openLocalDb();return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Local save failed.'));});}
+async function persistState(){
+  try{
+    const cvs=S.cvs.filter(c=>c.text||c.res||c.status==='error').map(c=>({id:c.id,name:c.name,text:c.text||'',status:c.status==='running'||c.status==='queued'||c.status==='reading'?'ready':c.status,sel:!!c.sel,res:c.res||null,err:c.err||'',open:!!c.open}));
+    await dbPut('workspace',{id:'current',jd:$('#jd').value||'',jdFile:$('#jdi').textContent||'',cvs,nextId:S.id,updatedAt:new Date().toISOString()});
+    const el=$('#storageStatus');if(el)el.textContent='Saved locally in this browser · '+cvs.length+' candidate(s).';
+  }catch(e){const el=$('#storageStatus');if(el)el.textContent='Local save failed: '+(e.message||'storage unavailable');}
+}
+function schedulePersist(){clearTimeout(persistTimer);persistTimer=setTimeout(()=>persistState(),250);}
+async function restoreState(){
+  try{
+    const saved=await dbGet('workspace','current');
+    if(!saved)return;
+    $('#jd').value=saved.jd||'';$('#jdi').textContent=saved.jdFile||'';
+    S.cvs=Array.isArray(saved.cvs)?saved.cvs.map(c=>({...c,status:c.status==='running'||c.status==='queued'||c.status==='reading'?'ready':c.status||'ready'})):[];
+    S.id=Math.max(Number(saved.nextId)||1,...S.cvs.map(c=>(Number(c.id)||0)+1));
+    const el=$('#storageStatus');if(el)el.textContent='Restored from this browser · '+S.cvs.length+' candidate(s) saved.';
+  }catch(e){const el=$('#storageStatus');if(el)el.textContent='Could not restore local data: '+(e.message||'storage unavailable');}
+}
+async function hashText(raw){
+  const bytes=new TextEncoder().encode(raw);
+  if(window.crypto&&crypto.subtle){const digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
+  let h=2166136261;for(const ch of raw){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return 'fallback-'+(h>>>0).toString(16)+'-'+raw.length;
+}
+async function analysisCacheKey(c){return hashText($('#jd').value.trim()+'\n---CV---\n'+c.text)}
+async function jdRubricKey(){return hashText($('#jd').value.trim())}
+
+
 (async()=>{
+  await restoreState();
   if(window.claude){
     try{sample=await window.claude.use('sample')}catch(e){}
     try{dls=await window.claude.use('downloads')}catch(e){}
@@ -131,10 +181,11 @@ async function readText(f){
 }
 $('#jdf').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;$('#jdi').textContent='Reading…';
-  try{$('#jd').value=await readText(f);$('#jdi').textContent=f.name}catch(x){$('#jdi').textContent=x.message}
+  try{$('#jd').value=await readText(f);$('#jdi').textContent=f.name;await persistState()}catch(x){$('#jdi').textContent=x.message}
   e.target.value='';render();
 };
-$('#jd').oninput=render;
+$('#jd').oninput=()=>{render();schedulePersist()};
+$('#clearJd').onclick=async()=>{if(!$('#jd').value&&!$('#jdi').textContent)return;if(!confirm('Clear the saved job description from this browser?'))return;$('#jd').value='';$('#jdi').textContent='';await persistState();render()};
 async function addFiles(list){
   for(const f of list){
     const c={id:S.id++,name:f.name,text:'',status:'reading',sel:false};S.cvs.push(c);render();
@@ -143,7 +194,7 @@ async function addFiles(list){
       if(c.text.length<200){c.status='error';c.err='No readable text (scanned PDF?). Upload a text-based CV.'}
       else{c.status='ready';c.sel=true}
     }catch(x){c.status='error';c.err=x.message||'Could not read file'}
-    render();
+    await persistState();render();
   }
 }
 $('#cvf').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
@@ -151,7 +202,7 @@ const drop=$('#drop');
 ['dragenter','dragover'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add('on')}));
 ['dragleave','drop'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove('on')}));
 drop.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
-$('#all').onchange=e=>{S.cvs.forEach(c=>{if(c.text)c.sel=e.target.checked});render()};
+$('#all').onchange=e=>{S.cvs.forEach(c=>{if(c.text)c.sel=e.target.checked});render();schedulePersist()};
 $('#sort').onclick=()=>{S.sort=!S.sort;render()};
 $('#stop').onclick=()=>S.ctl&&S.ctl.abort();
 $('#go').onclick=runMatch;
@@ -170,7 +221,7 @@ function render(){
   $('#empty').hidden=rows.length>0;
   rows.forEach(c=>{
     const tr=el('tr');
-    const t0=el('td'),cb=el('input');cb.type='checkbox';cb.checked=c.sel;cb.disabled=!c.text||S.run;cb.onchange=()=>{c.sel=cb.checked;render()};t0.append(cb);
+    const t0=el('td'),cb=el('input');cb.type='checkbox';cb.checked=c.sel;cb.disabled=!c.text||S.run;cb.onchange=()=>{c.sel=cb.checked;render();schedulePersist()};t0.append(cb);
     const t1=el('td'),nb=el('button',c.res?c.res.candidate_name:c.name.replace(/\.[^.]+$/,''),'nm');
     if(c.res){nb.title='Show summary';nb.onclick=()=>{c.open=!c.open;render()}}
     t1.append(nb,el('div',c.name,'fn'));
@@ -183,7 +234,7 @@ function render(){
       t4.append(el('span',b[0],'pill '+b[1]),el('div',rec(c.res.score),'fn'));
       [['PDF',buildPdf,'pdf'],['Word',buildDocx,'docx']].forEach(([l,fn,ext])=>{const d=el('button',l);d.style.marginRight='6px';d.onclick=()=>exportReport(c,fn,ext,d);t5.append(d)});
     }else t3.append(el('span','—','mut'));
-    const x=el('button','✕','x');x.title='Remove';x.disabled=S.run;x.onclick=()=>{S.cvs=S.cvs.filter(k=>k!==c);render()};t5.append(x);
+    const x=el('button','✕','x');x.title='Remove';x.disabled=S.run;x.onclick=async()=>{S.cvs=S.cvs.filter(k=>k!==c);await persistState();render()};t5.append(x);
     tr.append(t0,t1,t2,t3,t4,t5);tb.append(tr);
     if(c.res&&c.open){
       const dr=el('tr',null,'det'),dt=el('td');dt.colSpan=6;
@@ -225,9 +276,9 @@ async function ask(p,signal){
   return data.result;
 }
 
-function prompt(c){
-  return `You are a senior recruitment analyst. Evaluate ONE candidate CV against the Job Description (JD).
-
+function prompt(c,rubric){
+  const fixedCriteria=rubric?`\nFIXED JD CRITERIA (MANDATORY)\nUse exactly these requirement names and weights. Do not add, remove, merge, split, reorder, or rename any requirement. Assess this candidate only against this fixed list and provide candidate-specific evidence and assessment for each item:\n${JSON.stringify(rubric)}\n`:'';
+  return `You are a senior recruitment analyst. Evaluate ONE candidate CV against the Job Description (JD).${fixedCriteria}
 STRICT RULES
 - Use ONLY facts written in the CV. Never invent employers, dates, numbers, tools, skills or achievements. Quote CV figures exactly as written.
 - 8 to 14 "requirements": the JD's real requirements (must-haves and nice-to-haves), in the JD's own terms. weight is "must" or "nice".
@@ -253,84 +304,46 @@ ${$('#jd').value.trim().slice(0,20000)}
 === CV (file: ${c.name}) ===
 ${c.text.slice(0,40000)}`;
 }
-
-function normalizeQuestions(value) {
-  if (!Array.isArray(value)) return [];
-
-  return value.map(q => {
-    if (typeof q === 'string') return q.trim();
-
-    if (q && typeof q === 'object') {
-      const question =
-        q.question ||
-        q.text ||
-        q.prompt ||
-        q.question_text ||
-        q.questionText ||
-        q.title;
-
-      if (typeof question === 'string') return question.trim();
-
-      if (question && typeof question === 'object') {
-        return normalizeQuestions([question])[0] || '';
-      }
-    }
-
-    return '';
-  }).filter(Boolean);
+function finish(r){
+  const reqs=(Array.isArray(r.requirements)?r.requirements:[]).filter(q=>q&&q.requirement&&q.assessment in W);
+  if(reqs.length<3)throw {code:'invalid_json',message:'Analysis incomplete. Click Match again.'};
+  let a=0,b=0;reqs.forEach(q=>{const w=q.weight==='must'?2:1;a+=w*W[q.assessment];b+=w});
+  const arr=x=>Array.isArray(x)?x:[];
+  return {...r,requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions),consistency_checks:arr(r.consistency_checks)};
 }
-
-function finish(r) {
-  const reqs = (Array.isArray(r.requirements) ? r.requirements : [])
-    .filter(q => q && q.requirement && q.assessment in W);
-
-  if (reqs.length < 3) {
-    throw {
-      code: 'invalid_json',
-      message: 'Analysis incomplete. Click Match again.'
-    };
-  }
-
-  let a = 0, b = 0;
-
-  reqs.forEach(q => {
-    const w = q.weight === 'must' ? 2 : 1;
-    a += w * W[q.assessment];
-    b += w;
-  });
-
-  const arr = x => Array.isArray(x) ? x : [];
-
-  return {
-    ...r,
-    requirements: reqs,
-    score: Math.round(a / b * 100),
-    candidate_name: r.candidate_name || 'Candidate',
-    experience: arr(r.experience),
-    gaps: arr(r.gaps),
-    questions: normalizeQuestions(r.questions),
-    consistency_checks: arr(r.consistency_checks)
-  };
-}
-
 async function matchOne(c){
   c.status='running';c.err='';render();
-  try{c.res=finish(await ask(prompt(c),S.ctl.signal));c.status='done'}
+  try{
+    const key=await analysisCacheKey(c);
+    const rubricKey=await jdRubricKey();
+    const cached=await dbGet('analysisCache',key);
+    if(cached&&cached.result){c.res=cached.result;c.status='done';c.cached=true;}
+    else{
+      const savedRubric=await dbGet('jdRubrics',rubricKey);
+      const fixedRubric=savedRubric&&Array.isArray(savedRubric.requirements)?savedRubric.requirements:null;
+      c.res=finish(await ask(prompt(c,fixedRubric),S.ctl.signal));c.status='done';c.cached=false;
+      if(!fixedRubric)await dbPut('jdRubrics',{key:rubricKey,requirements:c.res.requirements.map(q=>({requirement:q.requirement,weight:q.weight==='must'?'must':'nice'})),savedAt:new Date().toISOString()});
+      await dbPut('analysisCache',{key,result:c.res,savedAt:new Date().toISOString()});
+    }
+  }
   catch(e){
     c.status=e.code==='cancelled'?'ready':'error';
     if(e.code!=='cancelled')c.err=errMsg(e);
     if(['not_granted','rate_limited','bad_key'].includes(e.code))S.ctl.abort();
   }
+  await persistState();
   S.done++;$('#prog i').style.width=Math.round(S.done/S.total*100)+'%';render();
 }
 async function runMatch(){
   const list=S.cvs.filter(c=>c.sel&&c.text);if(!list.length||!ready())return;
   S.run=true;S.ctl=new AbortController();S.done=0;S.total=list.length;$('#prog').hidden=false;$('#prog i').style.width='0';
-  list.forEach(c=>{c.status='queued';c.err='';c.res=null});render();
+  list.forEach(c=>{c.status='queued';c.err='';c.res=null});await persistState();render();
   let i=0;const w=async()=>{while(i<list.length&&!S.ctl.signal.aborted)await matchOne(list[i++])};
-  await Promise.all([w(),w()]);
+  // Run sequentially so the first successful analysis can establish the JD rubric
+  // before subsequent candidates are evaluated against the same fixed criteria.
+  await w();
   list.forEach(c=>{if(c.status==='queued')c.status='ready'});
-  S.run=false;$('#prog').hidden=true;render();
+  S.run=false;$('#prog').hidden=true;await persistState();render();
 }
 
 /* ---------- saving ---------- */
