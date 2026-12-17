@@ -10,7 +10,7 @@ not_found_handling = "single-page-application"
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash"
 # Set APP_ORIGIN to the exact deployed origin, e.g. https://cv.example.com
-APP_ORIGIN = "http://localhost:8787"
+APP_ORIGIN = "https://cv-analizer.recruzant.workers.dev/"
 
 [observability]
 enabled = true
