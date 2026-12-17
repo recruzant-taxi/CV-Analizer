@@ -1,4 +1,4 @@
-name = "cv-jd-matcher"
+name = "cv-analizer"
 main = "src/index.js"
 compatibility_date = "2026-12-17"
 
