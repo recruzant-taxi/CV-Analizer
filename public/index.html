@@ -145,8 +145,8 @@ async function hashText(raw){
   if(window.crypto&&crypto.subtle){const digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
   let h=2166136261;for(const ch of raw){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return 'fallback-'+(h>>>0).toString(16)+'-'+raw.length;
 }
-async function analysisCacheKey(c){return hashText($('#jd').value.trim()+'\n---CV---\n'+c.text)}
-async function jdRubricKey(){return hashText($('#jd').value.trim())}
+async function analysisCacheKey(c){return hashText('accuracy-v2\n'+$('#jd').value.trim()+'\n---CV---\n'+c.text)}
+async function jdRubricKey(){return hashText('accuracy-v2\n'+$('#jd').value.trim())}
 
 
 (async()=>{
@@ -276,40 +276,18 @@ async function ask(p,signal){
   return data.result;
 }
 
+function jdPrompt(){
+  return `Extract a recruitment evaluation rubric from this JD ONLY, without seeing any CV. Identify explicit mandatory and preferred requirements, merge duplicates, preserve the JD's intent and do not invent criteria. Include relevant industry, experience, responsibilities, skills, tools, decision-maker exposure, location and language only when stated. Return 8-14 criteria only if supported; fewer is better than invented criteria. Mark weight must only when the JD clearly requires it; otherwise nice. Return ONLY JSON: {"role_title":"...","requirements":[{"requirement":"...","weight":"must|nice","rationale":"..."}]}\n\nJD:\n${$('#jd').value.trim().slice(0,20000)}`;
+}
 function prompt(c,rubric){
-  const fixedCriteria=rubric?`\nFIXED JD CRITERIA (MANDATORY)\nUse exactly these requirement names and weights. Do not add, remove, merge, split, reorder, or rename any requirement. Assess this candidate only against this fixed list and provide candidate-specific evidence and assessment for each item:\n${JSON.stringify(rubric)}\n`:'';
-  return `You are a senior recruitment analyst. Evaluate ONE candidate CV against the Job Description (JD).${fixedCriteria}
-STRICT RULES
-- Use ONLY facts written in the CV. Never invent employers, dates, numbers, tools, skills or achievements. Quote CV figures exactly as written.
-- 8 to 14 "requirements": the JD's real requirements (must-haves and nice-to-haves), in the JD's own terms. weight is "must" or "nice".
-- evidence: cite the specific CV content (company, role, figure). If the CV has nothing relevant write exactly "No direct evidence in CV." and rate "Not evidenced".
-- assessment must be one of: "Strong" (clearly and specifically evidenced), "Good" (evidenced but less specific or less recent), "Partial / verify" (mentioned, unquantified or unclear ownership), "Not evidenced".
-- Do not state any numeric match score or percentage anywhere in your text. Do not give years of experience unless the CV states them or dates make them derivable.
-- consistency_checks: only real issues visible in the CV (overlapping dates, missing end dates, unexplained gaps, title mismatches). Use an empty array if none.
-- Keep every text field concise and professional.
-
-Reply with ONLY this JSON:
-{"role_title":"title from JD","candidate_name":"from CV","current_designation":"most recent designation in CV or Not stated","location":"from CV or Not stated",
-"executive_summary":"3-5 sentences: relevance, strongest evidence, decisive gaps",
-"requirements":[{"requirement":"","weight":"must|nice","evidence":"","assessment":""}],
-"experience":[{"title":"Company – Role (dates as written)","points":["relevant achievements/responsibilities from CV"]}],
-"gaps":[{"title":"short label","detail":"what to validate and why"}],
-"questions":["6 to 8 screening questions tied to the gaps and claims"],
-"consistency_checks":["..."],
-"final_recommendation":"one short paragraph on whether and how to proceed, without a numeric score"}
-
-=== JD ===
-${$('#jd').value.trim().slice(0,20000)}
-
-=== CV (file: ${c.name}) ===
-${c.text.slice(0,40000)}`;
+  return `You are a rigorous recruitment analyst. Evaluate ONE candidate CV against the JD and this PRE-LOCKED JD rubric. Do not change, add, remove, rename or reorder rubric criteria.\n\nSTRICT RULES\n- Use only facts explicitly present in the CV. Never invent employers, dates, numbers, tools, clients, responsibilities or achievements.\n- Evidence must identify the employer/role/date where possible. If absent, write exactly "No direct evidence in CV."\n- Strong = direct, specific evidence of performing the requirement. Good = relevant evidence but incomplete, less recent or less detailed. Partial / verify = adjacent, unclear ownership or an unquantified claim. Not evidenced = no supporting CV evidence.\n- Judge industry fit from actual products/services sold and responsibilities, not company name alone. Distinguish new-client acquisition from account management, renewals, customer support and account farming.\n- Calculate experience from non-overlapping employment dates where possible. Never double-count overlapping roles. If dates are incomplete, flag verification rather than guessing. Distinguish total sales experience from relevant agency/IT/SaaS experience.\n- Do not assume hands-on use of a tool from a skill list alone; do not assume COO or US-market exposure from generic CXO/international claims.\n- Missing CV evidence means "not evidenced", not proof the candidate lacks the skill. Highlight important verification points.\n- Ask 6-8 targeted screening questions. Do not include a numeric score in text.\n\nLOCKED JD RUBRIC (use exact names, weights and order):\n${JSON.stringify(rubric)}\n\nReturn ONLY JSON: {"role_title":"...","candidate_name":"...","current_designation":"...","location":"...","executive_summary":"3-5 evidence-based sentences","requirements":[{"requirement":"exact rubric name","weight":"must|nice","evidence":"...","assessment":"Strong|Good|Partial / verify|Not evidenced"}],"experience":[{"title":"Company – Role (dates as written)","points":["..."],"relevant_experience":"..."}],"gaps":[{"title":"...","detail":"..."}],"questions":["..."],"consistency_checks":["..."],"final_recommendation":"..."}\n\nJD:\n${$('#jd').value.trim().slice(0,20000)}\n\nCV FILE: ${c.name}\nCV TEXT:\n${c.text.slice(0,40000)}`;
 }
 function finish(r){
   const reqs=(Array.isArray(r.requirements)?r.requirements:[]).filter(q=>q&&q.requirement&&q.assessment in W);
   if(reqs.length<3)throw {code:'invalid_json',message:'Analysis incomplete. Click Match again.'};
   let a=0,b=0;reqs.forEach(q=>{const w=q.weight==='must'?2:1;a+=w*W[q.assessment];b+=w});
   const arr=x=>Array.isArray(x)?x:[];
-  return {...r,requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions),consistency_checks:arr(r.consistency_checks)};
+  return {...r,requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions).map(q=>typeof q==='string'?q:(q&&typeof q==='object'?(q.question||q.text||q.title||JSON.stringify(q)):String(q))),consistency_checks:arr(r.consistency_checks).map(x=>typeof x==='string'?x:(x&&typeof x==='object'?(x.detail||x.text||JSON.stringify(x)):String(x)))};
 }
 async function matchOne(c){
   c.status='running';c.err='';render();
@@ -319,11 +297,17 @@ async function matchOne(c){
     const cached=await dbGet('analysisCache',key);
     if(cached&&cached.result){c.res=cached.result;c.status='done';c.cached=true;}
     else{
-      const savedRubric=await dbGet('jdRubrics',rubricKey);
-      const fixedRubric=savedRubric&&Array.isArray(savedRubric.requirements)?savedRubric.requirements:null;
+      let savedRubric=await dbGet('jdRubrics',rubricKey);
+      let fixedRubric=savedRubric&&Array.isArray(savedRubric.requirements)&&savedRubric.requirements.length?savedRubric.requirements:null;
+      if(!fixedRubric){
+        const extracted=await ask(jdPrompt(),S.ctl.signal);
+        const criteria=Array.isArray(extracted.requirements)?extracted.requirements:[];
+        fixedRubric=criteria.filter(q=>q&&typeof q.requirement==='string'&&q.requirement.trim()).map(q=>({requirement:q.requirement.trim(),weight:q.weight==='must'?'must':'nice',rationale:String(q.rationale||'')}));
+        if(fixedRubric.length<3)throw {code:'invalid_json',message:'Could not extract enough reliable JD criteria. Please check the JD text.'};
+        await dbPut('jdRubrics',{key:rubricKey,requirements:fixedRubric,role_title:extracted.role_title||'',savedAt:new Date().toISOString(),version:2});
+      }
       c.res=finish(await ask(prompt(c,fixedRubric),S.ctl.signal));c.status='done';c.cached=false;
-      if(!fixedRubric)await dbPut('jdRubrics',{key:rubricKey,requirements:c.res.requirements.map(q=>({requirement:q.requirement,weight:q.weight==='must'?'must':'nice'})),savedAt:new Date().toISOString()});
-      await dbPut('analysisCache',{key,result:c.res,savedAt:new Date().toISOString()});
+      await dbPut('analysisCache',{key,result:c.res,savedAt:new Date().toISOString(),version:2});
     }
   }
   catch(e){
@@ -339,8 +323,7 @@ async function runMatch(){
   S.run=true;S.ctl=new AbortController();S.done=0;S.total=list.length;$('#prog').hidden=false;$('#prog i').style.width='0';
   list.forEach(c=>{c.status='queued';c.err='';c.res=null});await persistState();render();
   let i=0;const w=async()=>{while(i<list.length&&!S.ctl.signal.aborted)await matchOne(list[i++])};
-  // Run sequentially so the first successful analysis can establish the JD rubric
-  // before subsequent candidates are evaluated against the same fixed criteria.
+  // The JD-only rubric is extracted and locked before candidate evaluation.
   await w();
   list.forEach(c=>{if(c.status==='queued')c.status='ready'});
   S.run=false;$('#prog').hidden=true;await persistState();render();
