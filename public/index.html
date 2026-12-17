@@ -253,13 +253,66 @@ ${$('#jd').value.trim().slice(0,20000)}
 === CV (file: ${c.name}) ===
 ${c.text.slice(0,40000)}`;
 }
-function finish(r){
-  const reqs=(Array.isArray(r.requirements)?r.requirements:[]).filter(q=>q&&q.requirement&&q.assessment in W);
-  if(reqs.length<3)throw {code:'invalid_json',message:'Analysis incomplete. Click Match again.'};
-  let a=0,b=0;reqs.forEach(q=>{const w=q.weight==='must'?2:1;a+=w*W[q.assessment];b+=w});
-  const arr=x=>Array.isArray(x)?x:[];
-  return {...r,requirements:reqs,score:Math.round(a/b*100),candidate_name:r.candidate_name||'Candidate',experience:arr(r.experience),gaps:arr(r.gaps),questions:arr(r.questions),consistency_checks:arr(r.consistency_checks)};
+
+function normalizeQuestions(value) {
+  if (!Array.isArray(value)) return [];
+
+  return value.map(q => {
+    if (typeof q === 'string') return q.trim();
+
+    if (q && typeof q === 'object') {
+      const question =
+        q.question ||
+        q.text ||
+        q.prompt ||
+        q.question_text ||
+        q.questionText ||
+        q.title;
+
+      if (typeof question === 'string') return question.trim();
+
+      if (question && typeof question === 'object') {
+        return normalizeQuestions([question])[0] || '';
+      }
+    }
+
+    return '';
+  }).filter(Boolean);
 }
+
+function finish(r) {
+  const reqs = (Array.isArray(r.requirements) ? r.requirements : [])
+    .filter(q => q && q.requirement && q.assessment in W);
+
+  if (reqs.length < 3) {
+    throw {
+      code: 'invalid_json',
+      message: 'Analysis incomplete. Click Match again.'
+    };
+  }
+
+  let a = 0, b = 0;
+
+  reqs.forEach(q => {
+    const w = q.weight === 'must' ? 2 : 1;
+    a += w * W[q.assessment];
+    b += w;
+  });
+
+  const arr = x => Array.isArray(x) ? x : [];
+
+  return {
+    ...r,
+    requirements: reqs,
+    score: Math.round(a / b * 100),
+    candidate_name: r.candidate_name || 'Candidate',
+    experience: arr(r.experience),
+    gaps: arr(r.gaps),
+    questions: normalizeQuestions(r.questions),
+    consistency_checks: arr(r.consistency_checks)
+  };
+}
+
 async function matchOne(c){
   c.status='running';c.err='';render();
   try{c.res=finish(await ask(prompt(c),S.ctl.signal));c.status='done'}
